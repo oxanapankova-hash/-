@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Калькулятор точки безубыточности (ОПиУ)</title>
+  <!-- Подключаем шрифт Inter для чистой и читаемой типографики -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Подключаем Tailwind CSS с поддержкой переключения темы через класс dark -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <script>
+    // Применяем сохранённую тему до отрисовки страницы, чтобы избежать мигания экрана
+    try {
+      const savedTheme = localStorage.getItem('bep_theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) {
+      // Игнорируем ограничения доступа к localStorage в изолированных средах
+    }
+  </script>
+  <style>
+    /* Плавное скрытие стандартного треугольника у тега details */
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .chevron-icon {
+      transform: rotate(180deg);
+    }
+    /* Выравнивание цифр по ширине в таблицах и карточках */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased min-h-screen py-6 px-4 sm:px-6 lg:px-8 transition-colors duration-200">
+
+  <!-- Основной контейнер приложения -->
+  <div class="max-w-6xl mx-auto">
+
+    <!-- Шапка калькулятора -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-5">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Калькулятор точки безубыточности
+          </h1>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+            Метод начислений
+          </span>
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Лестница безубыточности (EBITDA, EBIT, Чистая прибыль), целевой план, мини-ОПиУ и анализ рычагов
+        </p>
+      </div>
+
+      <!-- Кнопки управления: тема и сброс -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="themeToggleBtn"
+          type="button"
+          class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] transition"
+          aria-label="Переключить тему оформления"
+        >
+          <!-- Иконка солнца (показывается в тёмной теме) -->
+          <svg id="iconSun" class="w-4 h-4 hidden text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <!-- Иконка луны (показывается в светлой теме) -->
+          <svg id="iconMoon" class="w-4 h-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <span id="themeLabel">Тёмная тема</span>
+        </button>
+
+        <button
+          id="resetBtn"
+          type="button"
+          class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] transition"
+        >
+          Сбросить значения
+        </button>
+      </div>
+    </header>
+
+    <!-- Сворачиваемый блок-справка: что такое точка безубыточности и как она считается -->
+    <details class="mb-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden transition-colors">
+      <summary class="flex items-center justify-between gap-3 px-5 py-3.5 cursor-pointer select-none hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="text-sm font-semibold text-slate-900 dark:text-white">
+            Как работает калькулятор и как считается точка безубыточности
+          </span>
+        </div>
+        <svg class="chevron-icon w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </summary>
+
+      <div class="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800 text-sm text-slate-600 dark:text-slate-300 space-y-4">
+        <p>
+          <strong class="text-slate-900 dark:text-white">Точка безубыточности (ТБ)</strong> — это минимальный объём продаж, при котором выручка полностью покрывает расходы, а прибыль равна нулю. Расчёт ведётся <strong class="text-slate-900 dark:text-white">по методу начислений (логика ОПиУ / P&amp;L)</strong>: учитываются все начисленные доходы и расходы месяца (включая амортизацию и проценты по кредиту), но <em>не</em> учитывается возврат тела кредита.
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50">
+            <div class="text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wide mb-1">1. ТБ по EBITDA</div>
+            <div class="font-mono text-xs text-slate-800 dark:text-slate-200 mb-1.5">OPEX ÷ Маржа на ед.</div>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Сколько нужно продать, чтобы покрыть постоянные операционные расходы без учёта амортизации и кредитов.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200/70 dark:border-violet-900/50">
+            <div class="text-xs font-semibold text-violet-800 dark:text-violet-300 uppercase tracking-wide mb-1">2. ТБ по EBIT</div>
+            <div class="font-mono text-xs text-slate-800 dark:text-slate-200 mb-1.5">(OPEX + Амортизация) ÷ Маржа</div>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Выход самого бизнеса в ноль с учётом износа оборудования, но до вычета процентов банку.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            <div class="text-xs font-semibold text-slate-800 dark:text-slate-200 uppercase tracking-wide mb-1">3. ТБ по чистой прибыли</div>
+            <div class="font-mono text-xs text-slate-800 dark:text-slate-200 mb-1.5">(OPEX + Аморт. + %) ÷ Маржа</div>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Полный выход в ноль после процентов по кредиту. Все результаты округляются вверх до целых единиц.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
+          <div>
+            <strong class="text-slate-800 dark:text-slate-200">Маржинальный доход на ед.:</strong> Цена − Переменные расходы на ед.
+          </div>
+          <div>
+            <strong class="text-slate-800 dark:text-slate-200">Запас прочности:</strong> (План − Полная ТБ) ÷ План × 100%.
+          </div>
+          <div class="sm:col-span-2">
+            <strong class="text-slate-800 dark:text-slate-200">Почему налог на прибыль не сдвигает точку безубыточности?</strong> При нулевой прибыли до налогов (EBT = 0) налог тоже равен нулю. Зато налог напрямую влияет на <strong class="text-slate-800 dark:text-slate-200">целевую чистую прибыль</strong>: чтобы получить <span class="font-mono">TP</span> чистыми, нужно заработать до налога <span class="font-mono">EBT = TP ÷ (1 − ставка)</span>.
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Двухколоночная сетка: слева параметры, справа результаты и аналитика -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Левая колонка: форма ввода с разделителями разрядов и синхронизированными ползунками -->
+      <section class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-5">Параметры бизнеса</h2>
+
+        <div class="space-y-5">
+          <!-- Группа 1: Постоянные начисления (OPEX, Амортизация, Проценты) -->
+          <div class="space-y-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Постоянные начисления (в месяц)
+            </div>
+
+            <!-- Постоянные операционные расходы (OPEX) -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="fixedCosts" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  OPEX (аренда, ФОТ и пр.), ₽
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="fixedCosts"
+                  value="500 000"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="fixedCostsRange"
+                value="500000"
+                min="0"
+                max="5000000"
+                step="10000"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
+              >
+            </div>
+
+            <!-- Амортизация -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="depreciation" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Амортизация, ₽
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="depreciation"
+                  value="50 000"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="depreciationRange"
+                value="50000"
+                min="0"
+                max="1000000"
+                step="5000"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-violet-600"
+              >
+            </div>
+
+            <!-- Проценты по кредиту -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="interest" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Проценты по кредиту, ₽
+                  <span class="block text-[11px] font-normal text-slate-400 dark:text-slate-500">Без учёта тела долга</span>
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="interest"
+                  value="30 000"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="interestRange"
+                value="30000"
+                min="0"
+                max="1000000"
+                step="5000"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-slate-600 dark:accent-slate-300"
+              >
+            </div>
+          </div>
+
+          <!-- Группа 2: Юнит-экономика и план продаж -->
+          <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              Юнит-экономика и план
+            </div>
+
+            <!-- Цена за единицу -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="price" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Цена за единицу, ₽
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="price"
+                  value="2 500"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="priceRange"
+                value="2500"
+                min="0"
+                max="20000"
+                step="100"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+              >
+            </div>
+
+            <!-- Переменные расходы на единицу -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="variableCost" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Переменные расходы на ед., ₽
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="variableCost"
+                  value="1 500"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="variableCostRange"
+                value="1500"
+                min="0"
+                max="15000"
+                step="100"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-red-500"
+              >
+            </div>
+
+            <!-- Плановый объём продаж -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="plannedVolume" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Плановый объём продаж, шт.
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="plannedVolume"
+                  value="700"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="plannedVolumeRange"
+                value="700"
+                min="0"
+                max="5000"
+                step="10"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+              >
+            </div>
+          </div>
+
+          <!-- Группа 3: Целевая чистая прибыль и налог на прибыль -->
+          <div class="pt-4 border-t border-dashed border-slate-200 dark:border-slate-700 space-y-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              Цель и налогообложение
+            </div>
+
+            <!-- Целевая чистая прибыль -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="targetProfit" class="text-sm font-semibold text-blue-900 dark:text-blue-200">
+                  Целевая чистая прибыль, ₽
+                </label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  id="targetProfit"
+                  value="300 000"
+                  autocomplete="off"
+                  class="w-36 px-3 py-2 text-right text-sm font-semibold tabular-nums text-blue-900 dark:text-blue-100 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="targetProfitRange"
+                value="300000"
+                min="0"
+                max="3000000"
+                step="10000"
+                class="w-full h-2 bg-blue-100 dark:bg-blue-900/50 rounded-lg appearance-none cursor-pointer accent-blue-600"
+              >
+            </div>
+
+            <!-- Ставка налога на прибыль с быстрыми пресетами -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-3">
+                <label for="taxRate" class="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Налог на прибыль, %
+                </label>
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  id="taxRate"
+                  value="25"
+                  autocomplete="off"
+                  class="w-24 px-3 py-2 text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-800 transition"
+                >
+              </div>
+              <input
+                type="range"
+                id="taxRateRange"
+                value="25"
+                min="0"
+                max="50"
+                step="1"
+                class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+              >
+              <!-- Быстрые пресеты налоговых ставок -->
+              <div class="flex items-center gap-1.5 pt-0.5">
+                <span class="text-xs text-slate-400 dark:text-slate-500 mr-1">Ставка:</span>
+                <button type="button" data-tax="0" class="tax-preset px-2.5 py-1 rounded-lg text-xs font-medium border transition">0%</button>
+                <button type="button" data-tax="15" class="tax-preset px-2.5 py-1 rounded-lg text-xs font-medium border transition">15%</button>
+                <button type="button" data-tax="20" class="tax-preset px-2.5 py-1 rounded-lg text-xs font-medium border transition">20%</button>
+                <button type="button" data-tax="25" class="tax-preset px-2.5 py-1 rounded-lg text-xs font-medium border transition">25%</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Правая колонка: ошибка валидации и блоки аналитики -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- Сообщение об ошибке валидации -->
+        <div
+          id="errorBox"
+          role="alert"
+          class="hidden rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 p-4 text-sm font-medium text-red-700 dark:text-red-300"
+        ></div>
+
+        <!-- Обёртка для всех результатов (скрывается при ошибке) -->
+        <div id="resultsWrapper" class="space-y-6">
+
+          <!-- 1. Лестница безубыточности (3 ступени) + маржа, запас прочности и чистая прибыль -->
+          <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-4">
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Лестница точки безубыточности</h2>
+              <span class="text-xs text-slate-500 dark:text-slate-400">Округление вверх до целых шт.</span>
+            </div>
+
+            <!-- Три ступени безубыточности -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
+              <!-- Ступень 1: EBITDA -->
+              <div class="rounded-xl p-4 bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-900/50 border-t-4 border-t-amber-500">
+                <div class="flex items-center gap-1.5 mb-1">
+                  <i class="w-2 h-2 rounded-full bg-amber-500 inline-block"></i>
+                  <span class="text-xs font-semibold text-amber-900 dark:text-amber-300">По EBITDA</span>
+                </div>
+                <strong id="outBepEbitdaUnits" class="block text-xl font-bold tabular-nums text-slate-900 dark:text-white">0 шт.</strong>
+                <span id="outBepEbitdaRev" class="block text-xs tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">0 ₽</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-500 mt-2">Покрывает OPEX</span>
+              </div>
+
+              <!-- Ступень 2: EBIT -->
+              <div class="rounded-xl p-4 bg-violet-50/70 dark:bg-violet-950/25 border border-violet-200/70 dark:border-violet-900/50 border-t-4 border-t-violet-500">
+                <div class="flex items-center gap-1.5 mb-1">
+                  <i class="w-2 h-2 rounded-full bg-violet-500 inline-block"></i>
+                  <span class="text-xs font-semibold text-violet-900 dark:text-violet-300">По EBIT</span>
+                </div>
+                <strong id="outBepEbitUnits" class="block text-xl font-bold tabular-nums text-slate-900 dark:text-white">0 шт.</strong>
+                <span id="outBepEbitRev" class="block text-xs tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">0 ₽</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-500 mt-2">+ амортизация</span>
+              </div>
+
+              <!-- Ступень 3: Чистая прибыль (EBT) -->
+              <div class="rounded-xl p-4 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 border-t-4 border-t-slate-900 dark:border-t-slate-100">
+                <div class="flex items-center gap-1.5 mb-1">
+                  <i class="w-2 h-2 rounded-full bg-slate-900 dark:bg-white inline-block"></i>
+                  <span class="text-xs font-semibold text-slate-900 dark:text-slate-100">ТБ по чистой прибыли</span>
+                </div>
+                <strong id="outBepNetUnits" class="block text-xl font-bold tabular-nums text-slate-900 dark:text-white">0 шт.</strong>
+                <span id="outBepNetRev" class="block text-xs tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">0 ₽</span>
+                <span class="block text-[11px] text-slate-500 dark:text-slate-500 mt-2">+ проценты (налог в нуле = 0 ₽)</span>
+              </div>
+            </div>
+
+            <!-- Ключевые метрики: маржа на единицу, запас прочности и чистая прибыль по плану -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-100 dark:border-slate-700/60">
+                <span class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-0.5">Маржинальный доход на ед.</span>
+                <div class="flex items-baseline gap-2 flex-wrap">
+                  <strong id="outMargin" class="text-lg font-bold tabular-nums text-slate-900 dark:text-white">0 ₽</strong>
+                  <span id="outMarginPct" class="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">0%</span>
+                </div>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-100 dark:border-slate-700/60">
+                <span class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-0.5">Запас прочности (от полной ТБ)</span>
+                <strong id="outSafety" class="text-lg font-bold tabular-nums text-slate-900 dark:text-white">0%</strong>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-100 dark:border-slate-700/60">
+                <span class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-0.5">Чистая прибыль (по плану)</span>
+                <div class="flex items-baseline gap-2 flex-wrap">
+                  <strong id="outPlanNetProfit" class="text-lg font-bold tabular-nums text-slate-900 dark:text-white">0 ₽</strong>
+                  <span id="outPlanNetMargin" class="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">0%</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Адаптивный SVG-график точки безубыточности -->
+          <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white mb-3">График безубыточности</h2>
+
+            <!-- Легенда графика -->
+            <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3.5 text-xs text-slate-600 dark:text-slate-400">
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-blue-400 inline-block"></i>Выручка
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-red-400 inline-block"></i>Полные расходы
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></i>Постоянные (все)
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></i>ТБ EBITDA
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block"></i>ТБ EBIT
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-slate-900 dark:bg-white inline-block"></i>Полная ТБ
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <i class="w-2.5 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-400 inline-block"></i>План
+              </span>
+            </div>
+
+            <div class="w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+              <svg
+                id="bepChart"
+                viewBox="0 0 600 310"
+                class="w-full h-auto block"
+                role="img"
+                aria-label="График точки безубыточности с тремя порогами"
+              ></svg>
+            </div>
+          </section>
+
+          <!-- 3. Целевая чистая прибыль (с учётом налога на прибыль) -->
+          <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Для достижения целевой чистой прибыли</h2>
+              <span id="outTargetTaxBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
+                Налог 25%
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="bg-blue-50/70 dark:bg-blue-950/30 rounded-xl p-4 border border-blue-100 dark:border-blue-900/50">
+                <span class="block text-xs font-medium text-blue-700/80 dark:text-blue-300/80 mb-1">Нужный объём продаж</span>
+                <strong id="outTargetUnits" class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">0 шт.</strong>
+              </div>
+              <div class="bg-blue-50/70 dark:bg-blue-950/30 rounded-xl p-4 border border-blue-100 dark:border-blue-900/50">
+                <span class="block text-xs font-medium text-blue-700/80 dark:text-blue-300/80 mb-1">Нужная выручка</span>
+                <strong id="outTargetRevenue" class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">0 ₽</strong>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-100 dark:border-slate-700/60">
+                <span class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-0.5">Прибыль до налога (EBT)</span>
+                <strong id="outTargetEbt" class="text-base font-semibold tabular-nums text-slate-900 dark:text-white">0 ₽</strong>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-100 dark:border-slate-700/60">
+                <span class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-0.5">Сумма налога на прибыль</span>
+                <strong id="outTargetTax" class="text-base font-semibold tabular-nums text-slate-900 dark:text-white">0 ₽</strong>
+              </div>
+              <div class="sm:col-span-2 bg-blue-50/70 dark:bg-blue-950/30 rounded-xl p-4 border border-blue-100 dark:border-blue-900/50">
+                <span class="block text-xs font-medium text-blue-700/80 dark:text-blue-300/80 mb-1">Сравнение с текущим планом</span>
+                <strong id="outTargetGap" class="text-base sm:text-lg font-bold tabular-nums text-slate-900 dark:text-white">0 шт.</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. Мини-ОПиУ (отчёт о прибылях и убытках) для планового объёма -->
+          <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Мини-ОПиУ по плану продаж</h2>
+              <span id="pnlPlanLabel" class="text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400">План: 700 шт.</span>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    <th class="text-left pb-2.5 pr-3">Показатель</th>
+                    <th class="text-right pb-2.5 px-2 whitespace-nowrap">Сумма, ₽</th>
+                    <th class="text-right pb-2.5 pl-2 whitespace-nowrap">От выручки</th>
+                  </tr>
+                </thead>
+                <tbody id="pnlBody" class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  <!-- Строки ОПиУ генерируются из JavaScript -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 5. Инсайты «Что если?» (сравнение рычагов снижения полной точки безубыточности) -->
+          <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 transition-colors">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-4">
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Инсайты «Что если?»</h2>
+              <span class="text-xs text-slate-500 dark:text-slate-400">Как снизится полная ТБ при изменении на 10%</span>
+            </div>
+
+            <div id="whatIfContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <!-- Карточки рычагов генерируются из JavaScript -->
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Конфигурация полей ввода: значения по умолчанию и признак поддержки дробных чисел
+    const FIELD_CONFIG = {
+      fixedCosts:    { default: 500000, allowDecimal: false },
+      depreciation:  { default: 50000,  allowDecimal: false },
+      interest:      { default: 30000,  allowDecimal: false },
+      price:         { default: 2500,   allowDecimal: false },
+      variableCost:  { default: 1500,   allowDecimal: false },
+      plannedVolume: { default: 700,    allowDecimal: false },
+      targetProfit:  { default: 300000, allowDecimal: false },
+      taxRate:       { default: 25,     allowDecimal: true }
+    };
+
+    const fieldIds = Object.keys(FIELD_CONFIG);
+    const inputs = {};
+    const ranges = {};
+
+    // Ссылки на элементы управления темой и сбросом
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    const iconSun = document.getElementById('iconSun');
+    const iconMoon = document.getElementById('iconMoon');
+    const themeLabel = document.getElementById('themeLabel');
+    const resetBtn = document.getElementById('resetBtn');
+    const taxPresetBtns = Array.from(document.querySelectorAll('.tax-preset'));
+
+    // Ссылки на блоки вывода
+    const outputs = {
+      bepEbitdaUnits: document.getElementById('outBepEbitdaUnits'),
+      bepEbitdaRev:   document.getElementById('outBepEbitdaRev'),
+      bepEbitUnits:   document.getElementById('outBepEbitUnits'),
+      bepEbitRev:     document.getElementById('outBepEbitRev'),
+      bepNetUnits:    document.getElementById('outBepNetUnits'),
+      bepNetRev:      document.getElementById('outBepNetRev'),
+      margin:         document.getElementById('outMargin'),
+      marginPct:      document.getElementById('outMarginPct'),
+      safety:         document.getElementById('outSafety'),
+      planNetProfit:  document.getElementById('outPlanNetProfit'),
+      planNetMargin:  document.getElementById('outPlanNetMargin'),
+      targetTaxBadge: document.getElementById('outTargetTaxBadge'),
+      targetUnits:    document.getElementById('outTargetUnits'),
+      targetRevenue:  document.getElementById('outTargetRevenue'),
+      targetEbt:      document.getElementById('outTargetEbt'),
+      targetTax:      document.getElementById('outTargetTax'),
+      targetGap:      document.getElementById('outTargetGap'),
+      pnlPlanLabel:   document.getElementById('pnlPlanLabel'),
+      pnlBody:        document.getElementById('pnlBody'),
+      whatIf:         document.getElementById('whatIfContainer')
+    };
+
+    const errorBox = document.getElementById('errorBox');
+    const resultsWrapper = document.getElementById('resultsWrapper');
+    const chartSvg = document.getElementById('bepChart');
+
+    // Форматтеры чисел и валюты (ru-RU использует неразрывные пробелы для разделения тысяч)
+    const moneyFmt = new Intl.NumberFormat('ru-RU', {
+      style: 'currency',
+      currency: 'RUB',
+      maximumFractionDigits: 0
+    });
+
+    const numFmt = new Intl.NumberFormat('ru-RU', {
+      maximumFractionDigits: 0
+    });
+
+    /**
+     * Защита от вывода "-0 ₽" при округлении малых чисел.
+     */
+    function normalizeZero(val) {
+      return Math.abs(val) < 0.5 ? 0 : val;
+    }
+
+    /**
+     * Форматирование строки для текстового поля ввода с пробелами между разрядами.
+     */
+    function formatInputStr(raw, allowDecimal) {
+      let cleaned = String(raw).replace(/[\s\u00A0]/g, '').replace(/,/g, '.');
+      const isNegative = cleaned.startsWith('-');
+      if (isNegative) cleaned = cleaned.slice(1);
+
+      if (allowDecimal) {
+        const parts = cleaned.replace(/[^\d.]/g, '').split('.');
+        const intPart = parts[0] || '';
+        const hasDot = parts.length > 1;
+        const decPart = hasDot ? parts.slice(1).join('').slice(0, 1) : '';
+        const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        return (isNegative ? '-' : '') + formattedInt + (hasDot ? '.' + decPart : '');
+      }
+
+      const digits = cleaned.replace(/\D/g, '');
+      const formattedInt = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return (isNegative ? '-' : '') + formattedInt;
+    }
+
+    /**
+     * Парсинг числа из форматированной строки (с пробелами и запятыми).
+     */
+    function parseFormattedNumber(str) {
+      const cleaned = String(str).replace(/[\s\u00A0]/g, '').replace(/,/g, '.');
+      if (cleaned === '' || cleaned === '-' || cleaned === '.') return NaN;
+      if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return NaN;
+      return parseFloat(cleaned);
+    }
+
+    /**
+     * Подсчёт непробельных символов до курсора (для точного восстановления позиции каретки).
+     */
+    function countNonSpace(str) {
+      return str.replace(/[\s\u00A0]/g, '').length;
+    }
+
+    /**
+     * Нахождение новой позиции курсора после вставки пробелов.
+     */
+    function findCaretPos(formatted, nonSpaceTarget) {
+      if (nonSpaceTarget <= 0) return 0;
+      let count = 0;
+      for (let i = 0; i < formatted.length; i++) {
+        if (!/[\s\u00A0]/.test(formatted[i])) {
+          count++;
+        }
+        if (count >= nonSpaceTarget) return i + 1;
+      }
+      return formatted.length;
+    }
+
+    /**
+     * Проверка текущей темы и обновление внешнего вида кнопки переключения.
+     */
+    function isDarkTheme() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function updateThemeButtonUI() {
+      const dark = isDarkTheme();
+      iconSun.classList.toggle('hidden', !dark);
+      iconMoon.classList.toggle('hidden', dark);
+      themeLabel.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
+    }
+
+    function toggleTheme() {
+      const willBeDark = !isDarkTheme();
+      document.documentElement.classList.toggle('dark', willBeDark);
+      updateThemeButtonUI();
+      try {
+        localStorage.setItem('bep_theme', willBeDark ? 'dark' : 'light');
+      } catch (e) {
+        // Игнорируем ошибку записи в localStorage
+      }
+      // Перерисовываем график под цвета новой темы
+      calculate();
+    }
+
+    /**
+     * Подсветка активной кнопки-пресета для налоговой ставки.
+     */
+    function updateTaxPresetHighlight(currentTax) {
+      const activeClasses = ['bg-blue-600', 'text-white', 'border-blue-600'];
+      const idleClasses = [
+        'bg-slate-50', 'dark:bg-slate-800',
+        'text-slate-600', 'dark:text-slate-300',
+        'border-slate-200', 'dark:border-slate-700',
+        'hover:bg-slate-100', 'dark:hover:bg-slate-700'
+      ];
+
+      taxPresetBtns.forEach(btn => {
+        const presetVal = parseFloat(btn.dataset.tax);
+        const isActive = !Number.isNaN(currentTax) && Math.abs(presetVal - currentTax) < 0.001;
+        if (isActive) {
+          btn.classList.remove(...idleClasses);
+          btn.classList.add(...activeClasses);
+        } else {
+          btn.classList.remove(...activeClasses);
+          btn.classList.add(...idleClasses);
+        }
+      });
+    }
+
+    /**
+     * Двусторонняя синхронизация форматированного текстового поля и ползунка.
+     * Источником правды для расчётов всегда выступает текстовое поле ввода.
+     */
+    function syncPair(id) {
+      const textInput = document.getElementById(id);
+      const rangeInput = document.getElementById(`${id}Range`);
+      const { allowDecimal } = FIELD_CONFIG[id];
+
+      inputs[id] = textInput;
+      ranges[id] = rangeInput;
+
+      // При движении ползунка обновляем форматированное поле и пересчитываем
+      rangeInput.addEventListener('input', () => {
+        textInput.value = formatInputStr(rangeInput.value, allowDecimal);
+        calculate();
+      });
+
+      // Удобное удаление символа через пробел-разделитель по клавише Backspace
+      textInput.addEventListener('keydown', e => {
+        if (e.key === 'Backspace' && textInput.selectionStart === textInput.selectionEnd) {
+          const pos = textInput.selectionStart;
+          if (pos > 0 && /[\s\u00A0]/.test(textInput.value[pos - 1])) {
+            try {
+              textInput.setSelectionRange(pos - 1, pos - 1);
+            } catch (err) {
+              // Игнорируем неподдерживаемые операции выделения
+            }
+          }
+        }
+      });
+
+      // При ручном вводе форматируем разряды на лету с сохранением позиции курсора
+      textInput.addEventListener('input', () => {
+        const raw = textInput.value;
+        const caret = textInput.selectionStart ?? raw.length;
+        const sigBefore = countNonSpace(raw.slice(0, caret));
+        const formatted = formatInputStr(raw, allowDecimal);
+
+        if (formatted !== raw) {
+          textInput.value = formatted;
+          const nextPos = findCaretPos(formatted, sigBefore);
+          try {
+            textInput.setSelectionRange(nextPos, nextPos);
+          } catch (err) {
+            // Игнорируем ошибку установки курсора
+          }
+        }
+
+        const val = parseFormattedNumber(textInput.value);
+        if (!Number.isNaN(val)) {
+          const min = parseFloat(rangeInput.min);
+          const max = parseFloat(rangeInput.max);
+          rangeInput.value = Math.min(Math.max(val, min), max);
+        }
+        calculate();
+      });
+    }
+
+    /**
+     * Показывает сообщение об ошибке валидации и скрывает блоки результатов.
+     */
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+      resultsWrapper.classList.add('hidden');
+    }
+
+    /**
+     * Компактное форматирование сумм для оси Y на SVG-графике.
+     */
+    function formatShortMoney(val) {
+      if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.', ',')} млн`;
+      if (val >= 1_000) return `${Math.round(val / 1_000)} тыс.`;
+      return `${Math.round(val)}`;
+    }
+
+    /**
+     * Отрисовка SVG-графика с поддержкой светлой/тёмной темы и трёх порогов безубыточности.
+     */
+    function drawChart({ totalFixed, price, vc, exactBepEbitda, exactBepEbit, exactBepNet, planned, targetUnits }) {
+      const dark = isDarkTheme();
+
+      // Цветовая палитра графика под текущую тему
+      const c = dark ? {
+        grid:      '#334155',
+        axisText:  '#94a3b8',
+        fixedLine: '#64748b',
+        costLine:  '#f87171',
+        revLine:   '#60a5fa',
+        lossFill:  'rgba(248, 113, 113, 0.14)',
+        profitFill:'rgba(52, 211, 153, 0.16)',
+        ebitdaDot: '#fbbf24',
+        ebitDot:   '#a78bfa',
+        netDot:    '#f8fafc',
+        netStroke: '#0f172a',
+        planLine:  '#34d399',
+        dotStroke: '#0f172a'
+      } : {
+        grid:      '#e2e8f0',
+        axisText:  '#64748b',
+        fixedLine: '#94a3b8',
+        costLine:  '#dc2626',
+        revLine:   '#2563eb',
+        lossFill:  'rgba(220, 38, 38, 0.08)',
+        profitFill:'rgba(16, 185, 129, 0.12)',
+        ebitdaDot: '#d97706',
+        ebitDot:   '#7c3aed',
+        netDot:    '#0f172a',
+        netStroke: '#ffffff',
+        planLine:  '#059669',
+        dotStroke: '#ffffff'
+      };
+
+      const W = 600;
+      const H = 310;
+      const pad = { top: 22, right: 24, bottom: 38, left: 72 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      // Динамический масштаб осей с запасом
+      const maxQ = Math.max(exactBepNet, planned, targetUnits, 10) * 1.2;
+      const maxRev = maxQ * price;
+      const maxCost = totalFixed + maxQ * vc;
+      const maxMoney = Math.max(maxRev, maxCost, 100) * 1.1;
+
+      const toX = q => pad.left + (q / maxQ) * plotW;
+      const toY = money => pad.top + plotH - (money / maxMoney) * plotH;
+
+      const bepNetRev = exactBepNet * price;
+
+      // Горизонтальная сетка и подписи оси Y (4 деления)
+      let gridHtml = '';
+      const ySteps = 4;
+      for (let i = 0; i <= ySteps; i++) {
+        const val = (maxMoney / ySteps) * i;
+        const y = toY(val);
+        gridHtml += `
+          <line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${c.grid}" stroke-width="1" />
+          <text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" font-size="11" fill="${c.axisText}">${formatShortMoney(val)}</text>
+        `;
+      }
+
+      // Подписи оси X (объём продаж в штуках)
+      const xSteps = 4;
+      for (let i = 0; i <= xSteps; i++) {
+        const qVal = (maxQ / xSteps) * i;
+        const x = toX(qVal);
+        gridHtml += `
+          <text x="${x}" y="${H - 13}" text-anchor="middle" font-size="11" fill="${c.axisText}">${numFmt.format(Math.round(qVal))} шт.</text>
+        `;
+      }
+
+      // Зоны убытка (до полной ТБ) и прибыли (после полной ТБ)
+      const lossZone = `
+        <polygon
+          points="${toX(0)},${toY(0)} ${toX(0)},${toY(totalFixed)} ${toX(exactBepNet)},${toY(bepNetRev)}"
+          fill="${c.lossFill}"
+        />
+      `;
+
+      const profitZone = `
+        <polygon
+          points="${toX(exactBepNet)},${toY(bepNetRev)} ${toX(maxQ)},${toY(maxRev)} ${toX(maxQ)},${toY(maxCost)}"
+          fill="${c.profitFill}"
+        />
+      `;
+
+      // Вертикальная линия планового объёма продаж
+      let planHtml = '';
+      if (planned > 0) {
+        const planX = toX(planned);
+        const planRevY = toY(planned * price);
+        planHtml = `
+          <line x1="${planX}" y1="${pad.top}" x2="${planX}" y2="${pad.top + plotH}" stroke="${c.planLine}" stroke-width="1.5" stroke-dasharray="4 4" />
+          <circle cx="${planX}" cy="${planRevY}" r="4.5" fill="${c.planLine}" stroke="${c.dotStroke}" stroke-width="1.5" />
+        `;
+      }
+
+      // Вспомогательные маркеры для ТБ по EBITDA и EBIT (если они отличаются от полной ТБ)
+      let stepMarkersHtml = '';
+      if (exactBepEbitda < exactBepNet - 0.5) {
+        const x1 = toX(exactBepEbitda);
+        const y1 = toY(exactBepEbitda * price);
+        stepMarkersHtml += `
+          <line x1="${x1}" y1="${y1}" x2="${x1}" y2="${pad.top + plotH}" stroke="${c.ebitdaDot}" stroke-width="1.1" stroke-dasharray="3 3" opacity="0.8" />
+          <circle cx="${x1}" cy="${y1}" r="4.5" fill="${c.ebitdaDot}" stroke="${c.dotStroke}" stroke-width="1.5" />
+        `;
+      }
+
+      if (exactBepEbit < exactBepNet - 0.5 && Math.abs(exactBepEbit - exactBepEbitda) > 0.5) {
+        const x2 = toX(exactBepEbit);
+        const y2 = toY(exactBepEbit * price);
+        stepMarkersHtml += `
+          <line x1="${x2}" y1="${y2}" x2="${x2}" y2="${pad.top + plotH}" stroke="${c.ebitDot}" stroke-width="1.1" stroke-dasharray="3 3" opacity="0.8" />
+          <circle cx="${x2}" cy="${y2}" r="4.5" fill="${c.ebitDot}" stroke="${c.dotStroke}" stroke-width="1.5" />
+        `;
+      }
+
+      // Сборка итогового SVG
+      chartSvg.innerHTML = `
+        ${gridHtml}
+        ${lossZone}
+        ${profitZone}
+
+        <!-- Полные постоянные расходы (OPEX + амортизация + проценты) -->
+        <line x1="${toX(0)}" y1="${toY(totalFixed)}" x2="${toX(maxQ)}" y2="${toY(totalFixed)}" stroke="${c.fixedLine}" stroke-width="1.5" stroke-dasharray="5 4" />
+
+        <!-- Полные общие расходы -->
+        <line x1="${toX(0)}" y1="${toY(totalFixed)}" x2="${toX(maxQ)}" y2="${toY(maxCost)}" stroke="${c.costLine}" stroke-width="2.5" stroke-linecap="round" />
+
+        <!-- Выручка -->
+        <line x1="${toX(0)}" y1="${toY(0)}" x2="${toX(maxQ)}" y2="${toY(maxRev)}" stroke="${c.revLine}" stroke-width="2.5" stroke-linecap="round" />
+
+        <!-- Плановый объём -->
+        ${planHtml}
+
+        <!-- Промежуточные ступени ТБ (EBITDA и EBIT) -->
+        ${stepMarkersHtml}
+
+        <!-- Полная точка безубыточности (чистая прибыль = 0) -->
+        <line x1="${toX(exactBepNet)}" y1="${toY(bepNetRev)}" x2="${toX(exactBepNet)}" y2="${pad.top + plotH}" stroke="${c.netDot}" stroke-width="1.25" stroke-dasharray="3 3" opacity="0.8" />
+        <circle cx="${toX(exactBepNet)}" cy="${toY(bepNetRev)}" r="5.5" fill="${c.netDot}" stroke="${c.netStroke}" stroke-width="2" />
+      `;
+    }
+
+    /**
+     * Генерация строк таблицы мини-ОПиУ для планового объёма продаж.
+     */
+    function renderMiniPnl({ planned, price, vc, fc, depreciation, interest, taxRate }) {
+      const revenue = planned * price;
+      const totalVc = planned * vc;
+      const grossProfit = revenue - totalVc;
+      const ebitda = grossProfit - fc;
+      const ebit = ebitda - depreciation;
+      const ebt = ebit - interest;
+      const tax = ebt > 0 ? ebt * (taxRate / 100) : 0;
+      const netProfit = ebt - tax;
+
+      // Обновляем верхнюю карточку «Чистая прибыль (по плану)»
+      const cleanNet = normalizeZero(netProfit);
+      outputs.planNetProfit.textContent = moneyFmt.format(cleanNet);
+      outputs.planNetProfit.classList.remove(
+        'text-emerald-700', 'dark:text-emerald-400',
+        'text-red-600', 'dark:text-red-400',
+        'text-slate-900', 'dark:text-white'
+      );
+      if (cleanNet > 0) {
+        outputs.planNetProfit.classList.add('text-emerald-700', 'dark:text-emerald-400');
+      } else if (cleanNet < 0) {
+        outputs.planNetProfit.classList.add('text-red-600', 'dark:text-red-400');
+      } else {
+        outputs.planNetProfit.classList.add('text-slate-900', 'dark:text-white');
+      }
+      outputs.planNetMargin.textContent = revenue > 0
+        ? `(${((cleanNet / revenue) * 100).toFixed(1).replace('.', ',')}% от выручки)`
+        : '(план не задан)';
+
+      outputs.pnlPlanLabel.textContent = `План: ${numFmt.format(planned)} шт.`;
+
+      const fmtPct = val => {
+        if (revenue <= 0) return '—';
+        const pct = (normalizeZero(val) / revenue) * 100;
+        return `${pct.toFixed(1).replace('.', ',')}%`;
+      };
+
+      const rows = [
+        { label: 'Выручка', value: revenue, type: 'strong' },
+        { label: '− Переменные расходы', value: -totalVc, type: 'sub' },
+        { label: 'Валовая прибыль (маржа)', value: grossProfit, type: 'subtotal' },
+        { label: '− Постоянные расходы (OPEX)', value: -fc, type: 'sub' },
+        { label: 'EBITDA', value: ebitda, type: 'highlight-amber' },
+        { label: '− Амортизация', value: -depreciation, type: 'sub' },
+        { label: 'EBIT (операционная прибыль)', value: ebit, type: 'highlight-violet' },
+        { label: '− Проценты по кредиту', value: -interest, type: 'sub' },
+        { label: 'Прибыль до налогов (EBT)', value: ebt, type: 'subtotal' },
+        { label: `− Налог на прибыль (${String(taxRate).replace('.', ',')}%)`, value: -tax, type: 'sub' },
+        { label: 'Чистая прибыль', value: netProfit, type: 'net' }
+      ];
+
+      outputs.pnlBody.innerHTML = rows.map(row => {
+        const cleanVal = normalizeZero(row.value);
+        let rowCls = '';
+        let labelCls = 'text-slate-700 dark:text-slate-300';
+        let valCls = 'text-slate-900 dark:text-white';
+        let pctCls = 'text-slate-500 dark:text-slate-400';
+
+        if (row.type === 'sub') {
+          labelCls = 'pl-3 text-slate-500 dark:text-slate-400';
+          valCls = 'text-slate-600 dark:text-slate-300';
+        } else if (row.type === 'strong' || row.type === 'subtotal') {
+          labelCls = 'font-semibold text-slate-900 dark:text-white';
+          valCls = 'font-semibold text-slate-900 dark:text-white';
+        } else if (row.type === 'highlight-amber') {
+          rowCls = 'bg-amber-50/60 dark:bg-amber-950/20';
+          labelCls = 'font-semibold text-amber-900 dark:text-amber-300';
+          valCls = `font-semibold ${cleanVal < 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-900 dark:text-amber-200'}`;
+        } else if (row.type === 'highlight-violet') {
+          rowCls = 'bg-violet-50/60 dark:bg-violet-950/20';
+          labelCls = 'font-semibold text-violet-900 dark:text-violet-300';
+          valCls = `font-semibold ${cleanVal < 0 ? 'text-red-600 dark:text-red-400' : 'text-violet-900 dark:text-violet-200'}`;
+        } else if (row.type === 'net') {
+          const isLoss = cleanVal < 0;
+          rowCls = isLoss
+            ? 'bg-red-50/80 dark:bg-red-950/35 border-t-2 border-red-200 dark:border-red-800'
+            : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-t-2 border-emerald-200 dark:border-emerald-800';
+          labelCls = isLoss
+            ? 'font-bold text-red-800 dark:text-red-300'
+            : 'font-bold text-emerald-800 dark:text-emerald-300';
+          valCls = isLoss
+            ? 'font-bold text-red-700 dark:text-red-300'
+            : 'font-bold text-emerald-700 dark:text-emerald-300';
+          pctCls = isLoss
+            ? 'font-semibold text-red-600 dark:text-red-400'
+            : 'font-semibold text-emerald-600 dark:text-emerald-400';
+        }
+
+        // Окрашиваем промежуточную прибыль (EBT / subtotal) в красный, если она отрицательная
+        if (row.type === 'subtotal' && cleanVal < 0) {
+          valCls = 'font-semibold text-red-600 dark:text-red-400';
+        }
+
+        return `
+          <tr class="${rowCls}">
+            <td class="py-2 pr-3 ${labelCls}">${row.label}</td>
+            <td class="py-2 px-2 text-right tabular-nums whitespace-nowrap ${valCls}">${moneyFmt.format(cleanVal)}</td>
+            <td class="py-2 pl-2 text-right tabular-nums whitespace-nowrap text-xs ${pctCls}">${fmtPct(cleanVal)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Расчёт и отрисовка блока «Что если?» (сравнение трёх рычагов по влиянию на полную ТБ).
+     */
+    function renderWhatIf({ fc, totalFixed, price, vc, margin, bepNetUnits }) {
+      if (bepNetUnits === 0) {
+        outputs.whatIf.innerHTML = `
+          <div class="sm:col-span-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-600 dark:text-slate-400 border border-slate-100 dark:border-slate-700/60">
+            Постоянные расходы равны нулю, поэтому точка безубыточности уже находится на отметке 0 шт.
+          </div>
+        `;
+        return;
+      }
+
+      const scenarios = [
+        {
+          title: 'Цена +10%',
+          detail: `${moneyFmt.format(price)} → ${moneyFmt.format(price * 1.1)}`,
+          newBep: Math.ceil(totalFixed / (price * 1.1 - vc)),
+          active: true
+        },
+        {
+          title: 'Переменные −10%',
+          detail: vc > 0 ? `${moneyFmt.format(vc)} → ${moneyFmt.format(vc * 0.9)}` : 'Уже 0 ₽',
+          newBep: Math.ceil(totalFixed / (price - vc * 0.9)),
+          active: vc > 0
+        },
+        {
+          title: 'OPEX −10%',
+          detail: fc > 0 ? `${moneyFmt.format(fc)} → ${moneyFmt.format(fc * 0.9)}` : 'Уже 0 ₽',
+          newBep: Math.ceil((fc * 0.9 + (totalFixed - fc)) / margin),
+          active: fc > 0
+        }
+      ].map(s => {
+        const diff = bepNetUnits - s.newBep;
+        const diffPct = bepNetUnits > 0 ? (diff / bepNetUnits) * 100 : 0;
+        return { ...s, diff, diffPct };
+      });
+
+      // Определяем наиболее сильный рычаг по абсолютному снижению ТБ
+      const maxDiff = Math.max(...scenarios.map(s => (s.active ? s.diff : 0)));
+
+      outputs.whatIf.innerHTML = scenarios.map(s => {
+        const isBest = s.active && maxDiff > 0 && s.diff === maxDiff;
+        const cardCls = isBest
+          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700/80 ring-1 ring-emerald-200/60 dark:ring-emerald-800/50'
+          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/70 dark:border-slate-700/60';
+
+        const badgeHtml = isBest
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-600 text-white">Сильнейший рычаг</span>`
+          : '';
+
+        const resultText = s.active && s.diff > 0
+          ? `<div class="text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">−${numFmt.format(s.diff)} шт.</div>
+             <div class="text-xs tabular-nums text-slate-600 dark:text-slate-400 mt-0.5">Новая ТБ: ${numFmt.format(s.newBep)} шт. (−${s.diffPct.toFixed(1).replace('.', ',')}%)</div>`
+          : `<div class="text-sm font-semibold text-slate-500 dark:text-slate-400">Без эффекта</div>
+             <div class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">ТБ: ${numFmt.format(s.newBep)} шт.</div>`;
+
+        return `
+          <div class="rounded-xl p-4 border flex flex-col justify-between gap-3 ${cardCls}">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-1">
+                <span class="text-sm font-semibold text-slate-900 dark:text-white">${s.title}</span>
+              </div>
+              <div class="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 mb-2">${s.detail}</div>
+              ${badgeHtml}
+            </div>
+            <div>${resultText}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Основная функция пересчёта всех метрик, графиков и таблиц.
+     */
+    function calculate() {
+      try {
+        const fc           = parseFormattedNumber(inputs.fixedCosts.value);
+        const depreciation = parseFormattedNumber(inputs.depreciation.value);
+        const interest     = parseFormattedNumber(inputs.interest.value);
+        const price        = parseFormattedNumber(inputs.price.value);
+        const vc           = parseFormattedNumber(inputs.variableCost.value);
+        const planned      = parseFormattedNumber(inputs.plannedVolume.value);
+        const targetProfit = parseFormattedNumber(inputs.targetProfit.value);
+        const taxRate      = parseFormattedNumber(inputs.taxRate.value);
+
+        updateTaxPresetHighlight(taxRate);
+
+        // 1. Валидация всех числовых параметров
+        if ([fc, depreciation, interest, price, vc, planned, targetProfit, taxRate].some(v => Number.isNaN(v) || v < 0)) {
+          showError('Введите неотрицательные числа во все поля.');
+          return;
+        }
+
+        if (taxRate >= 100) {
+          showError('Ставка налога на прибыль должна быть строго меньше 100%.');
+          return;
+        }
+
+        const margin = price - vc;
+        if (margin <= 0) {
+          showError('Цена за единицу должна быть выше переменных расходов, иначе точка безубыточности недостижима.');
+          return;
+        }
+
+        // Ошибки нет — открываем блок результатов
+        errorBox.classList.add('hidden');
+        resultsWrapper.classList.remove('hidden');
+
+        // 2. Лестница безубыточности (метод начислений)
+        const fixedEbit   = fc + depreciation;
+        const totalFixed  = fc + depreciation + interest;
+
+        const exactBepEbitda = fc / margin;
+        const exactBepEbit   = fixedEbit / margin;
+        const exactBepNet    = totalFixed / margin;
+
+        const bepEbitdaUnits = Math.ceil(exactBepEbitda);
+        const bepEbitUnits   = Math.ceil(exactBepEbit);
+        const bepNetUnits    = Math.ceil(exactBepNet);
+
+        outputs.bepEbitdaUnits.textContent = `${numFmt.format(bepEbitdaUnits)} шт.`;
+        outputs.bepEbitdaRev.textContent   = moneyFmt.format(bepEbitdaUnits * price);
+
+        outputs.bepEbitUnits.textContent   = `${numFmt.format(bepEbitUnits)} шт.`;
+        outputs.bepEbitRev.textContent     = moneyFmt.format(bepEbitUnits * price);
+
+        outputs.bepNetUnits.textContent    = `${numFmt.format(bepNetUnits)} шт.`;
+        outputs.bepNetRev.textContent      = moneyFmt.format(bepNetUnits * price);
+
+        // Маржинальный доход и доля маржи
+        const marginPct = (margin / price) * 100;
+        outputs.margin.textContent    = moneyFmt.format(margin);
+        outputs.marginPct.textContent = `(${marginPct.toFixed(1).replace('.', ',')}% от цены)`;
+
+        // Запас прочности от полной точки безубыточности
+        outputs.safety.classList.remove('text-emerald-700', 'dark:text-emerald-400', 'text-red-600', 'dark:text-red-400', 'text-slate-900', 'dark:text-white');
+        if (planned === 0) {
+          outputs.safety.textContent = 'Не задан план';
+          outputs.safety.classList.add('text-slate-900', 'dark:text-white');
+        } else {
+          const safetyUnits = planned - bepNetUnits;
+          const safetyPct = (safetyUnits / planned) * 100;
+          const sign = safetyUnits >= 0 ? '+' : '';
+          outputs.safety.textContent = `${sign}${safetyPct.toFixed(1).replace('.', ',')}% (${sign}${numFmt.format(safetyUnits)} шт.)`;
+          if (safetyUnits >= 0) {
+            outputs.safety.classList.add('text-emerald-700', 'dark:text-emerald-400');
+          } else {
+            outputs.safety.classList.add('text-red-600', 'dark:text-red-400');
+          }
+        }
+
+        // 3. Расчёт объёма продаж для целевой чистой прибыли (с учётом налога на прибыль)
+        const taxFactor = 1 - taxRate / 100;
+        const neededEbt = targetProfit / taxFactor;
+        const taxAtTarget = neededEbt - targetProfit;
+        const targetUnits = Math.ceil((totalFixed + neededEbt) / margin);
+        const targetRevenue = targetUnits * price;
+        const gapUnits = planned - targetUnits;
+
+        outputs.targetTaxBadge.textContent = `Налог ${String(taxRate).replace('.', ',')}%`;
+        outputs.targetUnits.textContent    = `${numFmt.format(targetUnits)} шт.`;
+        outputs.targetRevenue.textContent  = moneyFmt.format(targetRevenue);
+        outputs.targetEbt.textContent      = moneyFmt.format(normalizeZero(neededEbt));
+        outputs.targetTax.textContent      = moneyFmt.format(normalizeZero(taxAtTarget));
+
+        outputs.targetGap.classList.remove('text-emerald-700', 'dark:text-emerald-400', 'text-red-600', 'dark:text-red-400', 'text-slate-900', 'dark:text-white');
+        if (gapUnits >= 0) {
+          outputs.targetGap.textContent = `План покрывает цель (запас +${numFmt.format(gapUnits)} шт.)`;
+          outputs.targetGap.classList.add('text-emerald-700', 'dark:text-emerald-400');
+        } else {
+          outputs.targetGap.textContent = `Не хватает до цели: ${numFmt.format(Math.abs(gapUnits))} шт.`;
+          outputs.targetGap.classList.add('text-red-600', 'dark:text-red-400');
+        }
+
+        // 4. Отрисовка SVG-графика
+        drawChart({
+          totalFixed,
+          price,
+          vc,
+          exactBepEbitda,
+          exactBepEbit,
+          exactBepNet,
+          planned,
+          targetUnits
+        });
+
+        // 5. Мини-ОПиУ по плану продаж
+        renderMiniPnl({ planned, price, vc, fc, depreciation, interest, taxRate });
+
+        // 6. Инсайты «Что если?»
+        renderWhatIf({ fc, totalFixed, price, vc, margin, bepNetUnits });
+      } catch (err) {
+        showError('Произошла ошибка при расчёте. Проверьте введённые значения.');
+        console.error(err);
+      }
+    }
+
+    /**
+     * Сброс всех полей к исходным значениям.
+     */
+    function resetDefaults() {
+      fieldIds.forEach(id => {
+        const { default: defVal, allowDecimal } = FIELD_CONFIG[id];
+        inputs[id].value = formatInputStr(defVal, allowDecimal);
+        ranges[id].value = defVal;
+      });
+      calculate();
+    }
+
+    // Инициализация приложения
+    fieldIds.forEach(syncPair);
+    themeToggleBtn.addEventListener('click', toggleTheme);
+    resetBtn.addEventListener('click', resetDefaults);
+
+    taxPresetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const taxVal = btn.dataset.tax;
+        inputs.taxRate.value = formatInputStr(taxVal, true);
+        ranges.taxRate.value = taxVal;
+        calculate();
+      });
+    });
+
+    updateThemeButtonUI();
+    calculate();
+  </script>
+</body>
+</html>
